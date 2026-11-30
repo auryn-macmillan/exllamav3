@@ -1715,7 +1715,12 @@ def refit_scales(weight: torch.Tensor, weight_q: torch.Tensor, H: torch.Tensor, 
             HW_chunk = H @ wc
             b_ += (Q[:, a:b] * HW_chunk).sum(1)
         
-        r = torch.linalg.solve(A, b_)
+        try:
+            r = torch.linalg.solve(A, b_)
+        except torch.linalg.LinAlgError:
+            # All-zero quantized weight (e.g. a dead expert whose BF16 weights are ~1e-35 and flush to zero in fp16;
+            # regularize() already zeroes its output scales): A is zero, nothing to refit, keep the input scales
+            r = torch.ones_like(b_)
         r = torch.where(torch.isfinite(r) & (r > 0), r, torch.ones_like(r))
         Q *= r.view(k, 1)
         su *= r.view(k, 1)
